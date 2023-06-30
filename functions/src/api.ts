@@ -7,7 +7,7 @@ const client = new ApifyClient({
 })
 
 export const scrapeProfile = async (twitterProfileName: string): Promise<ApifyTwitterRes[]> => {
-    const task = client.task('inalienable_pony/twitter-scraper-task')
+    const task = client.task('guiltless_shrub/twitter-scraper')
 
     const run = await task.call({
         addUserInfo: false,
@@ -22,12 +22,9 @@ export const scrapeProfile = async (twitterProfileName: string): Promise<ApifyTw
         },
         repliesDepth: 1,
         searchMode: 'live',
-        skipPromotedTweets: false,
         skipRetweets: true,
-        tweetsDesired: 1,
+        tweetsDesired: 4,
         useAdvancedSearch: false,
-        useNewProfileScraper: false,
-        useNewTweetsScraper: false,
     })
 
     const { items }: any = await client.dataset(run.defaultDatasetId).listItems()
