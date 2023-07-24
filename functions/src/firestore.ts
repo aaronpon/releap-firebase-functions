@@ -31,7 +31,7 @@ export async function storeDoc(collection: string, docId: string, data: Document
 }
 export async function addCampaignPoint(campaignProfile: string, minter: string, point: number) {
     const ref = db
-        .collection('campaginPoints')
+        .collection('campaignPoints')
         .where('campaignProfile', '==', campaignProfile)
         .where('minter', '==', minter)
         .limit(1)
@@ -47,7 +47,7 @@ export async function addCampaignPoint(campaignProfile: string, minter: string, 
                     minter,
                     point,
                 }
-                tx.set(db.collection('campaginPoints').doc(`${campaignProfile}.${minter}`), data)
+                tx.set(db.collection('campaignPoints').doc(`${campaignProfile}.${minter}`), data)
             }
         },
         { maxAttempts: 100 },
@@ -79,9 +79,9 @@ export const isProfileEVMOnly = async (profileName: string): Promise<boolean> =>
  * postId: comment
  */
 export const createProfile = async (ctx: RequestContext, req: Request, res: Response) => {
-    const { name, profileId, isEVM } = req.body.data
+    const { name, profileId, isEVM, chainId } = req.body.data
 
-    await storeDoc('users', profileId, { name, profileId, isEVM })
+    await storeDoc('users', profileId, { name, profileId, isEVM, chainId })
 
     res.status(201).end()
 }
