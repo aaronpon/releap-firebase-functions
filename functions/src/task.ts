@@ -35,6 +35,7 @@ export const taskCreated = onValueCreated(
             dappPackages: process.env.DAPP_PACKAGES?.split(',') ?? [],
             recentPosts: process.env.RECENT_POSTS as string,
             adminCap: process.env.ADMIN_CAP as string,
+            adminPublicKey: process.env.ADMIN_PUBLICKEY as string,
             index: process.env.INDEX as string,
             profileTable: process.env.PROFILE_TABLE as string,
         }
@@ -208,6 +209,39 @@ export async function tasksRunner(ctx: ShareContext, tasks: TaskRequest[]): Prom
                     target: `${dappPackages[0]}::releap_social::unfollow_delegated`,
                     typeArguments: [],
                     arguments: [tx.object(curr.data.payload.followingProfile), tx.object(curr.data.payload.profile)],
+                })
+                break
+            case 'updateProfileImage':
+                tx.moveCall({
+                    target: `${dappPackages[0]}::releap_social::update_profile_image`,
+                    typeArguments: [],
+                    arguments: [
+                        tx.object(curr.data.payload.profile),
+                        tx.object(curr.data.payload.profileOwnerCap),
+                        tx.object(curr.data.payload.imageUrl),
+                    ],
+                })
+                break
+            case 'updateProfileCover':
+                tx.moveCall({
+                    target: `${dappPackages[0]}::releap_social::update_profile_cover_image`,
+                    typeArguments: [],
+                    arguments: [
+                        tx.object(curr.data.payload.profile),
+                        tx.object(curr.data.payload.profileOwnerCap),
+                        tx.object(curr.data.payload.coverUrl),
+                    ],
+                })
+                break
+            case 'updateProfileDescription':
+                tx.moveCall({
+                    target: `${dappPackages[0]}::releap_social::update_profile_description`,
+                    typeArguments: [],
+                    arguments: [
+                        tx.object(curr.data.payload.profile),
+                        tx.object(curr.data.payload.profileOwnerCap),
+                        tx.object(curr.data.payload.description),
+                    ],
                 })
                 break
         }

@@ -4,7 +4,7 @@ export const RPC = process.env.SUI_RPC ?? 'https://mainnet-rpc.releap.xyz:443'
 export const TX_WINDOW = 500
 
 export const GAS_COUNT = parseInt(process.env.GAS_COUNT ?? '20')
-export const GAS_AMOUNT = parseInt(process.env.GAS_AMOUNT ?? '1')
+export const GAS_AMOUNT = parseFloat(process.env.GAS_AMOUNT ?? '1')
 
 export async function getAllOwnedObjects(provider: JsonRpcProvider, address: string) {
     const data: PaginatedObjectsResponse['data'] = []
@@ -24,6 +24,20 @@ export async function getAllOwnedObjects(provider: JsonRpcProvider, address: str
         data.push(...ownedObjectsResponse.data)
     }
     return data
+}
+
+export async function findProfileOwnerCapFromChain(provider: JsonRpcProvider, wallet: string, profile: string) {
+    const dappPackages = process.env.DAPP_PACKAGES?.split(',') ?? []
+    const objects = await getAllOwnedObjects(provider, wallet)
+
+    return objects.find((obj) => {
+        const content = obj.data?.content
+        if (content?.dataType === 'moveObject') {
+            const objPackage = content?.type.split('::')[0]
+            return content.fields['profile'] === profile && dappPackages.includes(objPackage)
+        }
+        return false
+    })?.data?.objectId
 }
 
 export async function sleep(ms: number): Promise<void> {

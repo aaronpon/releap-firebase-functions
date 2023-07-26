@@ -2,7 +2,7 @@ import { randomBytes } from 'crypto'
 import * as jsonwebtoken from 'jsonwebtoken'
 import { Request } from 'firebase-functions/v2/https'
 import { Response } from 'express'
-import { Connection, fromSerializedSignature, IntentScope, JsonRpcProvider, verifyMessage } from '@mysten/sui.js'
+import { Connection, IntentScope, JsonRpcProvider, verifyMessage, toSingleSignaturePubkeyPair } from '@mysten/sui.js'
 import { LoginChallengeToken, LoginChallengeTokenEth, RequestContext, TokenPayload } from './types'
 import { getAllOwnedObjects, RPC } from './utils'
 import { SiweMessage } from 'siwe'
@@ -54,6 +54,7 @@ export function applyJwtValidation(handler: (ctx: RequestContext, req: Request, 
                 dappPackages: process.env.DAPP_PACKAGES?.split(',') ?? [],
                 recentPosts: process.env.RECENT_POSTS as string,
                 adminCap: process.env.ADMIN_CAP as string,
+                adminPublicKey: process.env.ADMIN_PUBLICKEY as string,
                 index: process.env.INDEX as string,
                 profileTable: process.env.PROFILE_TABLE as string,
                 provider: new JsonRpcProvider(new Connection({ fullnode: RPC })),
@@ -128,7 +129,7 @@ export const submitLoginChallenge = async (req: Request, res: Response) => {
 
     const { attemptPublicKey: publicKey, signData } = decoded
 
-    const { pubKey } = fromSerializedSignature(signature)
+    const { pubKey } = toSingleSignaturePubkeyPair(signature)
 
     if (pubKey.toSuiAddress() !== publicKey) {
         res.status(400).send('Invalid Sui Address').end()
