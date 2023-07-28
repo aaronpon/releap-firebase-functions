@@ -12,7 +12,7 @@ import {
 import { onValueCreated } from 'firebase-functions/v2/database'
 import * as logger from 'firebase-functions/logger'
 import { ShareContext, TaskRequest } from './types'
-import { GAS_AMOUNT, GAS_COUNT, RPC, retry } from './utils'
+import { GAS_AMOUNT, GAS_COUNT, RPC, getAllOwnedCoinss, retry } from './utils'
 
 import admin from 'firebase-admin'
 import { db } from './firestore'
@@ -92,7 +92,7 @@ export async function rebalanceGas(ignoreGasCheck = false) {
     if (!ignoreGasCheck) {
         const count = await getGasCount()
 
-        if (count > GAS_COUNT / 2) {
+        if (count > GAS_COUNT / 3) {
             return
         }
     }
@@ -102,6 +102,8 @@ export async function rebalanceGas(ignoreGasCheck = false) {
     const publicKey = keypair.getPublicKey().toSuiAddress()
 
     const tx = new TransactionBlock()
+    const ownedGas = await getAllOwnedCoinss(provider, keypair.getPublicKey().toSuiAddress())
+    tx.setGasPayment(ownedGas)
     const amounts = Array(GAS_COUNT).fill(tx.pure(GAS_AMOUNT * Number(MIST_PER_SUI)))
     const splitCoins = tx.splitCoins(tx.gas, amounts)
     const array = amounts.map((_, idx) => splitCoins[idx])
@@ -249,16 +251,22 @@ export async function tasksRunner(ctx: ShareContext, tasks: TaskRequest[]): Prom
         return tx
     }, txBlock)
 
-    const result = await signer.signAndExecuteTransactionBlock({
-        transactionBlock: tx,
-        options: { showEvents: true, showEffects: true },
-    })
+    try {
+        const result = await signer.signAndExecuteTransactionBlock({
+            transactionBlock: tx,
+            options: { showEvents: true, showEffects: true },
+        })
 
-    const usedGas = result.effects?.gasObject.reference
+        const usedGas = result.effects?.gasObject.reference
 
-    if (usedGas) {
-        await returnGas(usedGas)
+        if (usedGas) {
+            await returnGas(usedGas)
+        }
+        return result
+    } catch (err) {
+        console.log(err)
+        // return original gas
+        await returnGas(gas)
+        throw err
     }
-
-    return result
 }
