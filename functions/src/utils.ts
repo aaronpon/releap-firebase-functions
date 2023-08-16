@@ -1,13 +1,23 @@
 import { Connection, JsonRpcProvider, PaginatedCoins, PaginatedObjectsResponse, SUI_TYPE_ARG } from '@mysten/sui.js'
 import { Response } from 'express'
 import { Request } from 'firebase-functions/v2/https'
-import { errorHandler } from './error'
+import { BadRequest, errorHandler } from './error'
+import { ZodTypeAny, z } from 'zod'
+import { RequestContext } from './types'
+import { getRequestContext } from './auth'
 
 export const RPC = process.env.SUI_RPC ?? 'https://mainnet-rpc.releap.xyz:443'
 export const TX_WINDOW = 500
 
 export const GAS_COUNT = parseInt(process.env.GAS_COUNT ?? '20')
 export const GAS_AMOUNT = parseFloat(process.env.GAS_AMOUNT ?? '1')
+
+type Something = NonNullable<object>
+
+export const commonOnRequestSettings = {
+    cors: [/localhost/, /.*\.releap\.xyz$/, /localhost:3000/, /.*\.d1doiqjkpgeoca\.amplifyapp\.com/],
+    timeoutSeconds: 180,
+}
 
 export async function getAllOwnedObjects(provider: JsonRpcProvider, address: string) {
     const data: PaginatedObjectsResponse['data'] = []
@@ -133,5 +143,78 @@ export function errorCaptured(handler: (req: Request, res: Response) => Promise<
         } catch (error) {
             errorHandler(error, res)
         }
+    }
+}
+
+type Parsed<T extends ZodTypeAny | undefined> = T extends ZodTypeAny ? z.infer<T> : undefined
+type CTX<T extends true | 'optional' | undefined> = T extends true
+    ? RequestContext
+    : T extends 'optional'
+    ? RequestContext | undefined
+    : undefined
+
+async function parseOrThrow<T extends ZodTypeAny | undefined = undefined>(
+    parser: T | undefined,
+    data: any,
+): Promise<Parsed<T>> {
+    if (parser != null) {
+        const parsed = await parser.safeParseAsync(data)
+        if (!parsed.success) {
+            throw new BadRequest(parsed.error.message)
+        }
+        return parsed.data
+    } else {
+        return undefined as Parsed<T>
+    }
+}
+
+export function requestParser<
+    B extends ZodTypeAny | undefined = undefined,
+    Q extends ZodTypeAny | undefined = undefined,
+    P extends ZodTypeAny | undefined = undefined,
+    C extends true | 'optional' | undefined = undefined,
+>(
+    parser: { body?: B; query?: Q; params?: P; requireAuth?: C },
+    handler: (payload: {
+        req: Request
+        body: Parsed<B>
+        query: Parsed<Q>
+        params: Parsed<P>
+        ctx: CTX<C>
+    }) => Promise<Something>,
+) {
+    return async (req: Request, res: Response) => {
+        try {
+            const [body, query, params] = await Promise.all([
+                parseOrThrow(parser.body, req.body),
+                parseOrThrow(parser.query, req.query),
+                parseOrThrow(parser.params, req.params),
+            ])
+
+            let ctx
+            if (parser.requireAuth != null) {
+                try {
+                    ctx = getRequestContext(req)
+                } catch (err) {
+                    if (parser.requireAuth !== 'optional') {
+                        throw err
+                    }
+                }
+            }
+
+            const result = await handler({ req, body, query, params, ctx: ctx as CTX<C> })
+            const statusCode = req.method === 'POST' ? 201 : 200
+
+            res.status(statusCode).json(result)
+        } catch (err) {
+            errorHandler(err, res)
+        }
+    }
+}
+
+export function extractCtx<T>(req: Request, handler: (ctx: RequestContext, payload: T) => Promise<Something>) {
+    return async (req: Request, payload: T) => {
+        const ctx = getRequestContext(req)
+        return await handler(ctx, payload)
     }
 }
