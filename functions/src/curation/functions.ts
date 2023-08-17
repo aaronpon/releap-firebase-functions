@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto'
-import { BadRequest, CustomError } from '../error'
+import { AuthError, BadRequest } from '../error'
 import { getDoc } from '../firestore'
 import { getVeReapAmount } from '../governance/utils'
 import { IProfile, RequestContext } from '../types'
@@ -19,10 +19,11 @@ const veReapAndCurationListCount = [
     { minVeReap: 500000, count: 5 },
 ]
 
-export async function createCurationList(ctx: RequestContext, payload: ICreateCurationListInput['data']) {
-    const { profiles, publicKey } = ctx
+export async function createCurationList(data: { body: ICreateCurationListInput; ctx: RequestContext }) {
+    const { profiles, publicKey } = data.ctx
+    const payload = data.body
     if (!profiles.includes(payload.profile)) {
-        throw new CustomError("Access denied, you don't own this profile", 401)
+        throw new AuthError("Access denied, you don't own this profile")
     }
 
     const veReap = await getVeReapAmount('sui', publicKey)
@@ -35,7 +36,7 @@ export async function createCurationList(ctx: RequestContext, payload: ICreateCu
     const profile = await getDoc<IProfile>('users', payload.profile)
 
     if ((profile?.curationList?.length ?? 0) >= maxAllowdCount) {
-        throw new BadRequest('Need to stake more REAP to create curation list')
+        throw new BadRequest('Need to stake more REAP to create more curation list')
     }
 
     if (profile?.curationList?.some((it) => it.name === payload.name)) {
@@ -55,88 +56,101 @@ export async function createCurationList(ctx: RequestContext, payload: ICreateCu
     return profile.curationList
 }
 
-export async function renameCurationList(ctx: RequestContext, payload: IRenameCurationListInput['data']) {
-    const { profiles } = ctx
-    if (!profiles.includes(payload.profile)) {
-        throw new CustomError("Access denied, you don't own this profile", 401)
+export async function renameCurationList(data: {
+    body: IRenameCurationListInput
+    ctx: RequestContext
+    params: { curationListId: string }
+}) {
+    const { profiles } = data.ctx
+    if (!profiles.includes(data.body.profile)) {
+        throw new AuthError("Access denied, you don't own this profile")
     }
 
-    const profile = await getDoc<IProfile>('users', payload.profile)
+    const profile = await getDoc<IProfile>('users', data.body.profile)
 
     profile.curationList = profile.curationList?.map((it) => {
-        if (it.id === payload.id) {
+        if (it.id === data.params.curationListId) {
             return {
                 ...it,
-                name: payload.name,
+                name: data.body.name,
             }
         } else {
             return it
         }
     })
 
-    await storeDoc('users', payload.profile, profile)
+    await storeDoc('users', data.body.profile, profile)
     return profile.curationList ?? []
 }
 
-export async function removeCurationList(ctx: RequestContext, payload: IRemoveCurationListInput['data']) {
-    const { profiles } = ctx
-    if (!profiles.includes(payload.profile)) {
-        throw new CustomError("Access denied, you don't own this profile", 401)
+export async function removeCurationList(data: {
+    body: IRemoveCurationListInput
+    ctx: RequestContext
+    params: { curationListId: string }
+}) {
+    const { profiles } = data.ctx
+    if (!profiles.includes(data.body.profile)) {
+        throw new AuthError("Access denied, you don't own this profile")
     }
 
-    const profile = await getDoc<IProfile>('users', payload.profile)
+    const profile = await getDoc<IProfile>('users', data.body.profile)
 
-    profile.curationList = profile.curationList?.filter((it) => it.id !== payload.id)
+    profile.curationList = profile.curationList?.filter((it) => it.id !== data.params.curationListId)
 
-    await storeDoc('users', payload.profile, profile)
+    await storeDoc('users', data.body.profile, profile)
     return profile.curationList ?? []
 }
 
-export async function addProfileToCurationList(ctx: RequestContext, payload: IAddProfileToCurationListInput['data']) {
-    const { profiles } = ctx
-    if (!profiles.includes(payload.profile)) {
-        throw new CustomError("Access denied, you don't own this profile", 401)
+export async function addProfileToCurationList(data: {
+    body: IAddProfileToCurationListInput
+    ctx: RequestContext
+    params: { curationListId: string }
+}) {
+    const { profiles } = data.ctx
+    if (!profiles.includes(data.body.profile)) {
+        throw new AuthError("Access denied, you don't own this profile")
     }
 
-    const profile = await getDoc<IProfile>('users', payload.profile)
+    const profile = await getDoc<IProfile>('users', data.body.profile)
 
     profile.curationList = profile.curationList?.map((it) => {
-        if (it.id === payload.id) {
+        if (it.id === data.params.curationListId) {
             return {
                 ...it,
-                followedProfiles: [...it.followedProfiles, payload.profileToAdd],
+                followedProfiles: [...it.followedProfiles, data.body.profileToAdd],
             }
         } else {
             return it
         }
     })
 
-    await storeDoc('users', payload.profile, profile)
+    await storeDoc('users', data.body.profile, profile)
     return profile.curationList ?? []
 }
 
-export async function removeProfileFromCurationList(
-    ctx: RequestContext,
-    payload: IRemoveProfileFromCurationListInput['data'],
-) {
-    const { profiles } = ctx
-    if (!profiles.includes(payload.profile)) {
-        throw new CustomError("Access denied, you don't own this profile", 401)
+export async function removeProfileFromCurationList(data: {
+    body: IRemoveProfileFromCurationListInput
+    ctx: RequestContext
+    params: { curationListId: string; profileToRemove: string }
+}) {
+    const { profiles } = data.ctx
+    if (!profiles.includes(data.body.profile)) {
+        throw new AuthError("Access denied, you don't own this profile")
     }
 
-    const profile = await getDoc<IProfile>('users', payload.profile)
+    const profile = await getDoc<IProfile>('users', data.body.profile)
 
     profile.curationList = profile.curationList?.map((it) => {
-        if (it.id === payload.id) {
+        if (it.id === data.params.curationListId) {
             return {
                 ...it,
-                followedProfiles: it.followedProfiles.filter((p) => p !== payload.profileToRemove),
+                followedProfiles: it.followedProfiles.filter((p) => p !== data.params.profileToRemove),
             }
         } else {
             return it
         }
     })
 
-    await storeDoc('users', payload.profile, profile)
+    await storeDoc('users', data.body.profile, profile)
     return profile.curationList ?? []
 }

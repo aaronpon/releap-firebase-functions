@@ -1,7 +1,6 @@
 import { Connection, JsonRpcProvider, PaginatedCoins, PaginatedObjectsResponse, SUI_TYPE_ARG } from '@mysten/sui.js'
-import { Response } from 'express'
-import { Request } from 'firebase-functions/v2/https'
-import { BadRequest, errorHandler } from './error'
+import { Response, Request } from 'express'
+import { ParseInputError, errorHandler } from './error'
 import { ZodTypeAny, z } from 'zod'
 import { RequestContext } from './types'
 import { getRequestContext } from './auth'
@@ -160,7 +159,7 @@ async function parseOrThrow<T extends ZodTypeAny | undefined = undefined>(
     if (parser != null) {
         const parsed = await parser.safeParseAsync(data)
         if (!parsed.success) {
-            throw new BadRequest(parsed.error.message)
+            throw new ParseInputError(parsed.error)
         }
         return parsed.data
     } else {
@@ -183,7 +182,7 @@ export function requestParser<
         ctx: CTX<C>
     }) => Promise<Something>,
 ) {
-    return async (req: Request, res: Response) => {
+    return async (req: Request, res: Response): Promise<void> => {
         try {
             const [body, query, params] = await Promise.all([
                 parseOrThrow(parser.body, req.body),
@@ -209,12 +208,5 @@ export function requestParser<
         } catch (err) {
             errorHandler(err, res)
         }
-    }
-}
-
-export function extractCtx<T>(req: Request, handler: (ctx: RequestContext, payload: T) => Promise<Something>) {
-    return async (req: Request, payload: T) => {
-        const ctx = getRequestContext(req)
-        return await handler(ctx, payload)
     }
 }
