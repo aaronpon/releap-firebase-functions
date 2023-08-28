@@ -19,24 +19,21 @@ import { DocFilters } from '../types'
 import { ADMIN } from '../auth'
 
 export async function createProposal(data: ICreateProposalRequest) {
-    const signatureVerifed = verifySignature({
+    const signatureVerifed = await verifySignature({
         data: {
             title: data.title,
             description: data.description,
             choices: data.choices,
-            createdAt: data.createdAt,
-            creator: data.creator,
+            signAt: data.signInfo.signAt,
         },
-        chainId: data.chainId,
-        wallet: data.creator,
-        signature: data.signature,
+        signInfo: data.signInfo,
     })
 
     if (!signatureVerifed) {
         throw new BadRequest('Invalid signature')
     }
 
-    if (!(await checkVeReapThreshold(data.chainId, data.creator))) {
+    if (!(await checkVeReapThreshold(data.signInfo.chainId, data.signInfo.signer))) {
         throw new BadRequest("You don't have enough veReap")
     }
 
@@ -50,6 +47,7 @@ export async function createProposal(data: ICreateProposalRequest) {
             }
         }),
         status: 'unlisted',
+        createdAt: Date.now(),
     }
 
     await storeDoc<IProposal>('proposal', proposal.proposalId, proposal)
@@ -57,51 +55,47 @@ export async function createProposal(data: ICreateProposalRequest) {
     return proposal
 }
 
-export async function rejectProposal(data: IRejectProposalRequest) {
-    const signatureVerifed = verifySignature({
+export async function rejectProposal(data: IRejectProposalRequest, proposalId: string) {
+    const signatureVerifed = await verifySignature({
         data: {
-            proposalId: data.proposalId,
-            createdAt: data.createdAt,
-            creator: data.creator,
+            proposalId: proposalId,
+            signAt: data.signInfo.signAt,
         },
-        chainId: data.chainId,
-        wallet: data.creator,
-        signature: data.signature,
+        signInfo: data.signInfo,
     })
 
     if (!signatureVerifed) {
         throw new BadRequest('Invalid signature')
     }
 
-    if (!ADMIN.includes(data.creator)) {
+    if (!ADMIN.includes(data.signInfo.signer)) {
         throw new AuthError('Access denied')
     }
 
-    const proposal = await getDoc<IProposal>('proposal', data.proposalId)
+    const proposal = await getDoc<IProposal>('proposal', proposalId)
 
     proposal.rejected = true
     proposal.status = 'rejected'
 
-    await storeDoc<IProposal>('proposal', data.proposalId, proposal)
+    await storeDoc<IProposal>('proposal', proposalId, proposal)
 
     return proposal
 }
 
 export async function createVoting(votingInput: ICreateVotingRequest) {
-    const signatureVerifed = verifySignature({
+    const signatureVerifed = await verifySignature({
         data: {
             proposalId: votingInput.proposalId,
+            signAt: votingInput.signInfo.signAt,
         },
-        chainId: votingInput.chainId,
-        wallet: votingInput.creator,
-        signature: votingInput.signature,
+        signInfo: votingInput.signInfo,
     })
 
     if (!signatureVerifed) {
         throw new BadRequest('Invalid signature')
     }
 
-    if (!ADMIN.includes(votingInput.creator)) {
+    if (!ADMIN.includes(votingInput.signInfo.signer)) {
         throw new AuthError('Access denied')
     }
 
@@ -121,6 +115,7 @@ export async function createVoting(votingInput: ICreateVotingRequest) {
         ...votingInput,
         votingId: randomUUID(),
         proposal,
+        createdAt: Date.now(),
     }
 
     await storeDoc<IProposal>('proposal', votingInput.proposalId, proposal)
@@ -131,17 +126,19 @@ export async function createVoting(votingInput: ICreateVotingRequest) {
 
 export async function createVote(data: ICreateVoteRequest) {
     const votedAt = Date.now()
-    const proposal = await getDoc<IProposal>('proposal', data.proposalId)
 
-    if (proposal == null) {
-        throw new NotFoundError('Proposal not found')
+    const voting = await getDoc<IVoting>('voting', data.votingId)
+    if (voting == null) {
+        throw new NotFoundError('Voting not found')
     }
 
-    if (!proposal.choices.some((choice) => choice.choiceId === data.choiceId && choice.title === data.choiceTitle)) {
+    if (
+        !voting.proposal.choices.some(
+            (choice) => choice.choiceId === data.choiceId && choice.title === data.choiceTitle,
+        )
+    ) {
         throw new BadRequest('Invalid choiceId')
     }
-
-    const voting = await getDoc<IVoting>('voting', data.proposalId)
 
     if (votedAt < voting.startTime) {
         throw new BadRequest('Voting is not started')
@@ -151,23 +148,20 @@ export async function createVote(data: ICreateVoteRequest) {
         throw new BadRequest('Voting is ended')
     }
 
-    const existingVote = await getDoc<IVote>('vote', `${data.proposalId}.${data.walletAddress}`)
+    const existingVote = await getDoc<IVote>('vote', `${data.votingId}.${data.signInfo.signer}`)
 
     if (existingVote != null) {
         throw new BadRequest('Your already voted')
     }
 
-    const signatureVerifed = verifySignature({
+    const signatureVerifed = await verifySignature({
         data: {
-            proposalId: data.proposalId,
+            proposalId: data.votingId,
             choiceId: data.choiceId,
             choiceTitle: data.choiceTitle,
-            signedAt: data.signedAt,
-            walletAddress: data.walletAddress,
+            signAt: data.signInfo.signAt,
         },
-        chainId: data.chainId,
-        wallet: data.walletAddress,
-        signature: data.signature,
+        signInfo: data.signInfo,
     })
 
     if (!signatureVerifed) {
@@ -177,14 +171,14 @@ export async function createVote(data: ICreateVoteRequest) {
     const vote: IVote = {
         ...data,
         votedAt,
-        veReapAmount: await getVeReapAmount(data.chainId, data.walletAddress),
+        veReapAmount: await getVeReapAmount(data.signInfo.chainId, data.signInfo.signer),
     }
 
     if (vote.veReapAmount === 0) {
         throw new BadRequest("You don't have VeReap to vote")
     }
 
-    const ref = db.collection('voting').doc(data.proposalId)
+    const ref = db.collection('voting').doc(data.votingId)
 
     await db.runTransaction(
         async (tx) => {
@@ -196,7 +190,7 @@ export async function createVote(data: ICreateVoteRequest) {
                 }
             })
             tx.set(ref, voting)
-            tx.set(db.collection('vote').doc(`${vote.proposalId}.${vote.walletAddress}`), vote)
+            tx.set(db.collection('vote').doc(`${vote.votingId}.${vote.signInfo.signer}`), vote)
         },
         { maxAttempts: 100 },
     )
@@ -242,9 +236,13 @@ export async function getVoting(id: string) {
 }
 
 export async function getVotes(query: z.infer<typeof VoteQuery>) {
-    const { proposalId, skip, limit } = query
+    const { votingId, voter, skip, limit } = query
+    const filters: DocFilters<IVote> = [{ path: 'votingId', ops: '==', value: votingId }]
+    if (voter != null) {
+        filters.push({ path: 'signInfo.signer', ops: '==', value: voter })
+    }
     const votes = await getDocs<IVote>('vote', {
-        filters: [{ path: 'proposalId', ops: '==', value: proposalId }],
+        filters,
         orderBy: 'votedAt',
         descending: true,
         skip,
