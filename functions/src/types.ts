@@ -121,6 +121,7 @@ export interface TokenPayload {
     publicKey: string
     profiles: string[]
     isEth: boolean
+    isAdmin: boolean
 }
 
 export interface AppContext {
@@ -136,6 +137,7 @@ export interface AppContext {
     index: string
     profileTable: string
     adminCap: string
+    isAdmin: boolean
 }
 
 export type ShareContext = Omit<AppContext, 'publicKey' | 'profiles' | 'isEth' | 'role'>
