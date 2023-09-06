@@ -5,6 +5,7 @@ import { ApifyTwitterRes } from './types'
 const apikeys = [
     { token: process.env.APIFY_TOKEN_1, client: 'inalienable_pony/twitter-scraper-task' },
     { token: process.env.APIFY_TOKEN_2, client: 'guiltless_shrub/twitter-scraper' },
+    { token: process.env.APIFY_TOKEN_3, client: 'scrupulous_nut/twitter-scraper-task' },
 ]
 
 const activeAccount = 0
@@ -18,20 +19,12 @@ export const scrapeProfile = async (twitterProfileName: string): Promise<ApifyTw
 
     const run = await task.call({
         addUserInfo: false,
-        collectOriginalTweetOnly: true,
-        debugLog: false,
-        handles: [twitterProfileName],
-        includeThreadsOnly: false,
-        mode: 'own',
-        profilesDesired: 1,
+        profileMode: 'replies',
+        tweetsDesired: 100,
         proxyConfig: {
             useApifyProxy: true,
         },
-        repliesDepth: 1,
-        searchMode: 'live',
-        skipRetweets: true,
-        tweetsDesired: 2,
-        useAdvancedSearch: false,
+        handles: [twitterProfileName],
     })
 
     const { items }: any = await client.dataset(run.defaultDatasetId).listItems()
