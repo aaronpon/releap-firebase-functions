@@ -6,9 +6,13 @@ const apikeys = [
     { token: process.env.APIFY_TOKEN_1, client: 'inalienable_pony/twitter-scraper-task' },
     { token: process.env.APIFY_TOKEN_2, client: 'guiltless_shrub/twitter-scraper' },
     { token: process.env.APIFY_TOKEN_3, client: 'scrupulous_nut/twitter-scraper-task' },
+    {
+        token: process.env.APIFY_TOKEN_4,
+        client: 'user-zl3ztde5nnpbrvqjb/twitter-scraper-task',
+    },
 ]
 
-const activeAccount = 0
+const activeAccount = 3
 
 const client = new ApifyClient({
     token: apikeys[activeAccount].token,
