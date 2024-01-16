@@ -10,15 +10,17 @@ const apikeys = [
         token: process.env.APIFY_TOKEN_4,
         client: 'user-zl3ztde5nnpbrvqjb/twitter-scraper-task',
     },
+    {
+        token: process.env.APIFY_TOKEN_5,
+        client: 'user-xtazqikwnu4us7ace/twitter-scraper-task',
+    },
 ]
 
-const activeAccount = 3
+export const scrapeProfile = async (twitterProfileName: string, activeAccount: number): Promise<ApifyTwitterRes[]> => {
+    const client = new ApifyClient({
+        token: apikeys[activeAccount].token,
+    })
 
-const client = new ApifyClient({
-    token: apikeys[activeAccount].token,
-})
-
-export const scrapeProfile = async (twitterProfileName: string): Promise<ApifyTwitterRes[]> => {
     const task = client.task(apikeys[activeAccount].client)
 
     const run = await task.call({
